@@ -2,7 +2,7 @@
 #define COMPONENT_REGISTRY_H
 
 #include "ECS/Component.h"
-#include "ECS/Entity.h"
+#include "ECS/EntityIndex.h"
 
 #include "E64Core.h"
 
@@ -14,6 +14,8 @@ namespace E64{
                                 std::pair<std::function<void(json&, ECS::Entity)>,
                                           std::function<void(const json&, ECS::Entity)>>> handlers;
             inline static std::unordered_map<std::string, std::function<void()>> flush_fns;
+            inline static std::unordered_map<std::string, std::function<void(ECS::Entity)>> flush_entity_fns;
+
             inline static int registered_components = 0;
         };
         
@@ -27,8 +29,11 @@ namespace E64{
 
             static void registerComponent(const std::string& name){
                 handlers[name] = { &serialize, &deserialize };
-                flush_fns[name] = {&flush};
+                flush_fns[name] = { &flush };
+                flush_entity_fns[name] = { &flushEntity };
+
                 mask = 1 << registered_components++;
+
                 E64::Log::info("Registered " + name + " Component into Registry");
             }
 
@@ -56,6 +61,31 @@ namespace E64{
                 entity_to_idx.clear();
                 idx_to_entity.clear();
                 registry.clear();
+            }
+
+            static void flushEntity(ECS::Entity e) {
+                auto it = entity_to_idx.find(e);
+                if (it == entity_to_idx.end())
+                    return;
+
+                uint32_t removeIdx = it->second;
+                uint32_t lastIdx = registry.size() - 1;
+
+                if (removeIdx != lastIdx)
+                {
+                    // Move last component into removed slot
+                    registry[removeIdx] = std::move(registry[lastIdx]);
+
+                    // Update mappings for moved entity
+                    ECS::Entity movedEntity = idx_to_entity[lastIdx];
+                    entity_to_idx[movedEntity] = removeIdx;
+                    idx_to_entity[removeIdx] = movedEntity;
+                }
+
+                registry.pop_back();
+
+                entity_to_idx.erase(e);
+                idx_to_entity.erase(lastIdx);
             }
         };
     }

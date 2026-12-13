@@ -13,6 +13,8 @@
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtx/euler_angles.hpp>
 
+#include <algorithm>
+
 E64::Scene::Scene(){
     name = "Test_Scene";
 
@@ -100,6 +102,11 @@ void E64::Scene::pushEntity(ECS::Entity e){
     ECS::EntityManager::registerEntity(e);
     entites.push_back(e);
     return;
+}
+
+void E64::Scene::deleteEntity(ECS::Entity e) {
+    ECS::EntityManager::deleteEntity(e);
+    entites.erase(std::remove(entites.begin(), entites.end(), e), entites.end());
 }
 
 std::vector<E64::ECS::Entity> E64::Scene::getEntites(){

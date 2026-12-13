@@ -1,9 +1,8 @@
 #include "ECS/Entity.h"
+#include "ECS/ComponentManager.h"
 
 using namespace E64;
 using namespace ECS;
-
-std::unordered_map<Entity, ComponentMask> EntityManager::entity_index = {};
 
 static uint32_t id = 0;
 
@@ -11,21 +10,22 @@ Entity E64::ECS::EntityManager::createEntity(){
     ComponentMask mask = 0;
     Entity e = id++;
 
-    entity_index[e] = mask;
+    EntityIndex::entity_index[e] = mask;
     return e;
 }
 
 void E64::ECS::EntityManager::registerEntity(ECS::Entity e){
     ComponentMask mask = 0;
 
-    entity_index[e] = mask;
+    EntityIndex::entity_index[e] = mask;
 }
 
-void E64::ECS::EntityManager::deleteEntity(){
-
+void E64::ECS::EntityManager::deleteEntity(ECS::Entity e){
+    EntityIndex::entity_index.erase(e);
+    ECS::ComponentManager::flushEntity(e);
 }
 
 void E64::ECS::EntityManager::flushEntites(){
-    entity_index.clear();
+    EntityIndex::entity_index.clear();
     id = 0;
 }

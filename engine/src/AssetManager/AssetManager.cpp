@@ -2,8 +2,6 @@
 #include "Serialization/MeshSerializer.h"
 #include "Engine.h"
 
-#include <filesystem>
-
 int mesh_id = 0;
 int tex_id = 0;
 

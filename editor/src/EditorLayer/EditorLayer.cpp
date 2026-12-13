@@ -293,6 +293,8 @@ void Editor::EditorLayer::buildDebug(ImVec2 viewport_tl){
 
 void Editor::EditorLayer::buildSceneSelector(){
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_None;
+    std::vector<ECS::Entity> entites = E64::Engine::ctx->active_scene->getEntites();
+
     if(sdl_window->isMouseLock()){
         window_flags |= ImGuiWindowFlags_NoMove;
     }
@@ -300,6 +302,17 @@ void Editor::EditorLayer::buildSceneSelector(){
     ImGui::Begin("Scene");
     for(ECS::Entity e : E64::Engine::ctx->active_scene->getEntites()){
         ImGui::PushID(e);   
+
+        if (std::find(entites.begin(), entites.end(), selected) == entites.end()) {
+            for (int i = selected; i < E64::Engine::ctx->active_scene->getEntites().size(); ++i) {
+                if (std::find(entites.begin(), entites.end(), i) != entites.end()) {
+                    selected = i;
+                    input->selected_entity = selected;
+                    break;
+                }
+            }
+        }
+
         bool is_selected = (selected == e);
         if(ImGui::Selectable(std::string("Entity: " + std::to_string(e)).c_str(), &is_selected)){
             selected = e;

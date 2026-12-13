@@ -23,8 +23,4 @@ void Runtime::RuntimeLayer::OnUpdate(float dt){
         }
     }
     E64::Input* input = E64::Engine::ctx->input;
-
-    if (input->isKeyPressed(E64::Scancode::W)) {
-        
-    }
 }

@@ -1,23 +1,20 @@
-#ifndef ENTITY_H
-#define ENTITY_H
+#ifndef ENTITYMANAGER_H
+#define ENTITYMANAGER_H
 
 #include <unordered_map>
 
 #include "ECS/Component.h"
+#include "ECS/EntityIndex.h"
 #include "E64Core.h"
 
 namespace E64{
     namespace ECS{
-        using Entity = uint32_t;
-
         class E64_API EntityManager{
             public:
                 static Entity createEntity();
                 static void registerEntity(ECS::Entity e);
-                static void deleteEntity();
+                static void deleteEntity(ECS::Entity e);
                 static void flushEntites();
-
-                static std::unordered_map<Entity, ComponentMask> entity_index;
         };
     }
 }

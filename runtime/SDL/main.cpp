@@ -1,4 +1,5 @@
 #include <E64.h>
+
 #include <Window/SDLWindow.h>
 #include <Renderer/SDLRenderer.h>
 #include <Input/SDLInput.h>

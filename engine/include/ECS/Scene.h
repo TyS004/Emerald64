@@ -14,6 +14,7 @@ namespace E64{
 
             void pushEntity();
             void pushEntity(ECS::Entity e);
+            void deleteEntity(ECS::Entity e);
             std::vector<ECS::Entity> getEntites();
 
             std::string getName();

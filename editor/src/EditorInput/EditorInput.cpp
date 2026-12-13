@@ -1,4 +1,3 @@
-// EditorInput.cpp
 #include "EditorInput/EditorInput.h"
 #include "AssetImporter/AssetImporter.h"
 
@@ -21,6 +20,8 @@ void Editor::EditorInput::processEvent(SDL_Event& e) {
 void Editor::EditorInput::OnKeyPressed(E64::Scancode key) {
     E64::Window* window = E64::Engine::ctx->window;
     E64::SceneSerializer serializer;
+    std::vector<E64::ECS::Entity> entites = E64::Engine::ctx->active_scene->getEntites();
+
     if (key == E64::Scancode::Escape) E64::Engine::exit();
 
     switch (key) {
@@ -28,28 +29,37 @@ void Editor::EditorInput::OnKeyPressed(E64::Scancode key) {
             if (window->isMouseLock()) window->setMouseLock(false);
             else { SDL_HideCursor();   window->setMouseLock(true); }
             break;
+
         case E64::Scancode::V:
             window->toggleVSync();
             break;
+
         case E64::Scancode::F1:
             debug_mode = !debug_mode;
             break;
+
         case E64::Scancode::F10:
             //serializer.serialize(E64::Engine::ctx->root_dir.string() + "scenes/scene.json");
             window->setMouseLock(true);
             #ifdef E64_APPLE
-                        std::system("./E64Runtime");
+                    std::system("./E64Runtime");
             #else
-                        std::system("E64Runtime");
+                    std::system("E64Runtime");
             #endif
             break;
+
+        case E64::Scancode::Backspace:
+            E64::Log::info("Removing Entity: " + std::to_string(selected_entity));
+            E64::Engine::ctx->active_scene->deleteEntity(selected_entity);
+            break;
+
         default:
             break;
     }
 }
 
 void Editor::EditorInput::OnKeyDown(E64::Scancode key) {
-    
+
 }
 
 void Editor::EditorInput::OnMouseMove(float xrel, float yrel) {
