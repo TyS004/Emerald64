@@ -7,7 +7,11 @@
 
 int main(){
     E64::Engine::ctx->mode = E64::E64_MODE::EDITOR;
-    E64::Engine::ctx->root_dir = "../assets/";
+    #ifdef E64_APPLE
+        E64::Engine::ctx->root_dir = "../assets/";
+    #else
+        E64::Engine::ctx->root_dir = "../../../assets/";
+    #endif
     
     std::cout << "Starting Editor" << std::endl;
 
@@ -21,8 +25,8 @@ int main(){
     Editor::EditorInput* input = new Editor::EditorInput();
     E64::Engine::ctx->input    = input;
 
-    Editor::EditorLayer editor_layer  = Editor::EditorLayer();
     E64::SceneLayer     scene_layer   = E64::SceneLayer();
+    Editor::EditorLayer editor_layer = Editor::EditorLayer();
 
     E64::Layer::Attach(&scene_layer);
     E64::Layer::Attach(&editor_layer);

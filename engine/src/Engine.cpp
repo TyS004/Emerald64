@@ -2,8 +2,6 @@
 
 #include "Layer/Layer.h"
 
-#include <unistd.h>
-
 bool E64::Engine::running = true;
 std::unique_ptr<E64::EngineCtx> E64::Engine::ctx = std::make_unique<E64::EngineCtx>();
 
@@ -26,15 +24,9 @@ void E64::Engine::run(){
         }
 
         renderer->startFrame();
-        for(Layer* layer : E64::Layer::layers){
-            layer->OnUpdate(dt);
-        }
-        for(Layer* layer : E64::Layer::layers){
-            layer->OnRender();
-        }
-        for(Layer* layer : E64::Layer::layers){
-            layer->OnImGuiRender();
-        }
+        for(Layer* layer : E64::Layer::layers)  layer->OnUpdate(dt);
+        for(Layer* layer : E64::Layer::layers)  layer->OnRender();
+        for(Layer* layer : E64::Layer::layers)  layer->OnImGuiRender();
         renderer->submit();
 
         auto end = std::chrono::high_resolution_clock::now();

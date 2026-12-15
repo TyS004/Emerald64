@@ -3,7 +3,7 @@
 
 #include "ECS/Component.h"
 #include "ECS/ComponentRegistry.h"
-#include "ECS/Entity.h"
+#include "ECS/EntityIndex.h"
 
 #include <vector>
 
@@ -13,38 +13,42 @@ namespace E64{
             public:
                 template <typename T>   
                 static T* getComponent(Entity e){
-                    if(e < 0) return nullptr;
-                    if(!(EntityManager::entity_index[e] & ComponentBit<T>::mask)) { 
+                    if (ECS::EntityIndex::entity_index.find(e) == ECS::EntityIndex::entity_index.end()) {
+                        E64::Log::error("Entity Doesnt Exist <getComponent>");
+                        return nullptr;
+                    }
+
+                    if(!hasComponent<T>(e)) { 
                         E64::Log::error("Component Not Found : ComponentManager::getComponent");
                         return nullptr; 
                     }
-                    uint32_t i = ComponentRegistry<T>::entity_to_idx[e];
+                    uint32_t i = ComponentRegistry<T>::entity_to_idx.at(e);
                     return &ComponentRegistry<T>::registry.at(i);
                 }
                 
                 template <typename T>
-                static std::vector<T>* getComponentRegistry(){
-                    return &ComponentRegistry<T>::registry;
-                }
-                
-                template <typename T>
                 static bool hasComponent(Entity e){
-                    if(e < 0) return false;
-                    return EntityManager::entity_index[e] & ComponentBit<T>::mask;
+                    if (ECS::EntityIndex::entity_index.find(e) == ECS::EntityIndex::entity_index.end()) {
+                        E64::Log::error("Entity Doesnt Exist <hasComponent> : " + std::to_string(e));
+                        return false;
+                    }
+
+                    return EntityIndex::entity_index[e] & ComponentRegistry<T>::mask;
                 }
                 
                 template <typename T>
                 static void addComponent(Entity e, T comp){
-                    if(e < 0) { 
-                        E64::Log::error("Entity Invalid!");
-                        return; 
+                    if (ECS::EntityIndex::entity_index.find(e) == ECS::EntityIndex::entity_index.end()) {
+                        E64::Log::error("Entity Doesnt Exist <addComponent>");
+                        return;
                     }
+
                     if(hasComponent<T>(e)) { 
                         E64::Log::error("Entity Already has this Component!");
                         return; 
                     }
 
-                    EntityManager::entity_index[e] |= ComponentBit<T>::mask;
+                    EntityIndex::entity_index[e] |= ComponentRegistry<T>::mask;
                     ComponentRegistry<T>::registry.push_back(comp);
 
                     ComponentRegistry<T>::entity_to_idx[e] = ComponentRegistry<T>::registry.size() - 1;
@@ -54,13 +58,12 @@ namespace E64{
                 template <typename T>
                 static void addComponent(Entity e){
                     T comp {};
-                    if(e < 0) { E64::Log::error("Entity Invalid!"); return; }
                     if(hasComponent<T>(e)) { 
                         E64::Log::error("Entity Already has this Component!");
                         return; 
                     }
 
-                    EntityManager::entity_index[e] |= ComponentBit<T>::mask;
+                    EntityIndex::entity_index[e] |= ComponentRegistry<T>::mask;
                     ComponentRegistry<T>::registry.push_back(comp);
 
                     ComponentRegistry<T>::entity_to_idx[e] = ComponentRegistry<T>::registry.size() - 1;
@@ -69,8 +72,6 @@ namespace E64{
 
                 template <typename T>
                 static void removeComponent(Entity e){
-                    if(e < 0) { E64::Log::error("Entity Invalid!"); return; }
-
                     E64::Log::debug("Removing Component From Entity: " + std::to_string(e));
 
                     std::vector<T>* registry = &ComponentRegistry<T>::registry;
@@ -86,12 +87,23 @@ namespace E64{
                     ComponentRegistry<T>::idx_to_entity[del_i] = last_entity;
                     ComponentRegistry<T>::idx_to_entity.erase(registry->size());
 
-                    EntityManager::entity_index[e] &= ~ComponentBit<T>::mask;
+                    EntityIndex::entity_index[e] &= ~ComponentRegistry<T>::mask;
+                }
+
+                template <typename T>
+                static std::vector<T>* getComponentRegistry() {
+                    return &ComponentRegistry<T>::registry;
                 }
                 
                 static void flushComponents(){
-                    for(auto& [name, clear_fn] : ComponentRegistryBase::clear_fns){
-                        clear_fn();
+                    for(auto& [name, flush_fn] : ComponentRegistryBase::flush_fns){
+                        flush_fn();
+                    }
+                }
+
+                static void flushEntity(ECS::Entity e) {
+                    for (auto& [name, flush_fn] : ComponentRegistryBase::flush_entity_fns) {
+                        flush_fn(e);
                     }
                 }
 
@@ -106,8 +118,8 @@ namespace E64{
                 static void deserialize(const json& entity_json, ECS::Entity e){
                     for(auto& [name, fns] : ComponentRegistryBase::handlers){
                         if(entity_json.contains(name)) {
-                            E64::Log::info("JSON DESERIALZIE CONTAINS: " + name);
-                            E64::Log::info("");
+                            /*E64::Log::info("JSON DESERIALZIE CONTAINS: " + name);
+                            E64::Log::info("");*/
                             fns.second(entity_json[name], e);
                         }
                     }

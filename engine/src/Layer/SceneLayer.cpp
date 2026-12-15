@@ -1,8 +1,11 @@
 #include "Layer/SceneLayer.h"
 #include "Engine.h"
 
+#define GLM_ENABLE_EXPERIMENTAL
+
 #include <glm/gtc/matrix_transform.hpp>
 #include <glm/gtc/matrix_inverse.hpp>
+#include <glm/gtx/euler_angles.hpp>
 
 #include "AssetManager/AssetManager.h"
 
@@ -21,6 +24,7 @@ E64::SceneLayer::SceneLayer(){
     ECS::ComponentRegistry<ECS::MeshComponent>::registerComponent("Mesh");
     ECS::ComponentRegistry<ECS::CameraComponent>::registerComponent("Camera");
     ECS::ComponentRegistry<ECS::PointLightComponent>::registerComponent("PointLight");
+    ECS::ComponentRegistry<ECS::RigidbodyComponent>::registerComponent("Rigidbody");
 
     E64::Engine::ctx->asset_manager = std::make_unique<E64::AssetManager>();
     E64::Engine::ctx->active_scene = std::make_unique<E64::Scene>();
@@ -35,11 +39,12 @@ E64::SceneLayer::SceneLayer(){
         E64::Log::info("Loading Scene");
         //Scene
         SceneSerializer scene_serializer;
-        scene = scene_serializer.deserialize("../assets/scenes/scene.json");
+        scene = scene_serializer.deserialize(E64::Engine::ctx->asset_manager->getProjectDir() + "/scenes/scene.json");
         if(!scene){ E64::Log::error("Scene Could Not Be Loaded"); }
         else{ E64::Engine::ctx->active_scene = std::make_unique<E64::Scene>(std::move(*scene)); }
 
         E64::Log::info("SCENE: " + scene->getName() + " LOADED");
+        scene->printScene();
     }
     scene->printScene();
 }
@@ -53,15 +58,11 @@ void E64::SceneLayer::OnRender(){
     if(!scene) { E64::Log::error("NO SCENE"); return; }
 
     E64::IRenderer* renderer = E64::Engine::ctx->renderer;
-
     renderer->setColorLoadOP(E64::RenderLoadOP::CLEAR);
+    renderer->setStencilLoadOP(E64::RenderLoadOP::CLEAR);
     renderer->setDepthLoadOP(E64::RenderLoadOP::CLEAR);
-    if(E64::Engine::ctx->mode == EDITOR){
-        renderer->beginRenderPass(RenderTarget::TEXTURE);
-    }
-    else{
-        renderer->beginRenderPass(RenderTarget::SWAPCHAIN);
-    }
+
+    renderer->beginRenderPass(RenderTarget::TEXTURE);
     renderer->bindPipeline();
 
     std::vector<ECS::PointLightUniform> light_uniforms{};
@@ -84,6 +85,7 @@ void E64::SceneLayer::OnRender(){
     renderer->pushFragmentUniform(light_uniforms.data(), sizeof(ECS::PointLightUniform) * num_pointlights, 0);
     renderer->pushFragmentUniform(&num_pointlights, sizeof(uint32_t), 1);
 
+
     for(ECS::Entity entity : scene->getEntites()){
         if(ECS::ComponentManager::hasComponent<ECS::CameraComponent>(entity) &&
             ECS::ComponentManager::hasComponent<ECS::TransformComponent>(entity) &&
@@ -92,19 +94,31 @@ void E64::SceneLayer::OnRender(){
             ECS::CameraComponent* camera = ECS::ComponentManager::getComponent<ECS::CameraComponent>(entity);
             ECS::TransformComponent* transform = ECS::ComponentManager::getComponent<ECS::TransformComponent>(entity);
 
-            glm::mat4 view = glm::lookAt(
-                transform->position,        // Camera Pos
-                glm::vec3(0, 0, 0),         // Looking at Origin
-                glm::vec3(0, 1, 0)          // Up Vector 
-            );
-        
-            glm::mat4 proj = glm::perspective(
-                camera->fov,                // FOV
-                camera->aspect_ratio,       // Aspect Ratio
-                camera->near_plane,         // Near plane
-                camera->far_plane           // Far Plane
-            );
-            scene->setCameraData({proj, view});
+            if (camera->active_camera) {
+                glm::vec3 direction;
+                direction.x = cos(glm::radians(transform->euler.x)) * cos(glm::radians(transform->euler.y));
+                direction.y = sin(glm::radians(transform->euler.y));
+                direction.z = sin(glm::radians(transform->euler.x)) * cos(glm::radians(transform->euler.y));
+                glm::vec3 camera_front = glm::normalize(direction);
+
+                glm::vec3 camera_right = glm::normalize(glm::cross(camera_front, glm::vec3(0, 1, 0)));
+                glm::vec3 camera_up = glm::normalize(glm::cross(camera_right, camera_front));
+
+                glm::mat4 view = glm::lookAt(
+                    transform->position,                 
+                    transform->position + camera_front,  // Looking at 
+                    camera_up         
+                );
+
+                glm::mat4 proj = glm::perspective(
+                    camera->fov,                // FOV
+                    camera->aspect_ratio,       // Aspect Ratio
+                    camera->near_plane,         // Near plane
+                    camera->far_plane           // Far Plane
+                );
+                scene->setCamera(entity);
+                scene->setCameraData({ proj, view });
+            }
         }
 
         if(ECS::ComponentManager::hasComponent<ECS::MeshComponent>(entity) &&
@@ -136,8 +150,13 @@ void E64::SceneLayer::OnRender(){
             renderer->pushVertexUniform(&normalMat, sizeof(glm::mat4), 3);
 
             renderer->draw(mesh_componet);
-            renderer->setStencilReference(1);
         }
     }
     renderer->endRenderPass();
+
+    if (E64::Engine::ctx->mode == DESKTOP_RUNTIME) {
+        renderer->beginRenderPass(SWAPCHAIN);
+        renderer->drawFSQuad();
+        renderer->endRenderPass();
+    }
 }

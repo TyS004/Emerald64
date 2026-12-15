@@ -1,4 +1,3 @@
-// EditorInput.h
 #pragma once
 
 #include "Input/SDLInput.h"

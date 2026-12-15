@@ -1,14 +1,19 @@
 #include <E64.h>
+
 #include <Window/SDLWindow.h>
 #include <Renderer/SDLRenderer.h>
 #include <Input/SDLInput.h>
 
 #include "Renderer/SDLRenderer.h"
-#include "RuntimeLayer.h"
+#include "Layer/RuntimeLayer.h"
 
 int main(){
     E64::Engine::ctx->mode = E64::E64_MODE::DESKTOP_RUNTIME;
-    E64::Engine::ctx->root_dir = "../assets/";
+    #ifdef E64_APPLE
+        E64::Engine::ctx->root_dir = "../assets/";
+    #else
+        E64::Engine::ctx->root_dir = "../../../assets/";
+    #endif
 
     E64::SDLWindow* window = new E64::SDLWindow();
     window->create("E64 Runtime", 800, 600);
@@ -25,8 +30,7 @@ int main(){
     Runtime::RuntimeLayer runtime_layer = Runtime::RuntimeLayer();
 
     E64::Layer::Attach(&scene_layer);
-    E64::Layer::Attach(&runtime_layer);
-    //E64::Layer::Attach(&physics_layer);
+    E64::Layer::Attach(&physics_layer);
     
     E64::Engine::run();
     delete renderer;

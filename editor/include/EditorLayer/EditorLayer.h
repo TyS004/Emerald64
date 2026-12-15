@@ -39,8 +39,7 @@ namespace Editor{
                 void buildMeshHeader();
                 void buildCameraHeader();
                 void buildPointLightHeader();
-            
-            void drawSelectedEntityOutline(ImVec2 mouse_pos);
+                void buildRigidbodyHeader();
 
             void buildFileManager();
 
@@ -52,11 +51,14 @@ namespace Editor{
             float debug_pad = 15.0f;
 
             ImVec2 viewport_size;
+            float mouse_pos_uniform[2];
             ImFont* font;
 
             E64::SDLWindow* sdl_window;
             EditorInput* input;
             EditorCamera* camera;
+
+            E64::Texture* camera_texture;
     };
 }
 

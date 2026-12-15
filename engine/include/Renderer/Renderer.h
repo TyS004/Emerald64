@@ -30,9 +30,6 @@ namespace E64{
             virtual void startFrame(){};
 
             virtual void bindPipeline(){};
-            virtual void bindVertexBuffers(ECS::MeshComponent* comp){};
-            virtual void bindIndexBuffers(ECS::MeshComponent* comp){};
-            virtual void bindFragmentSamplers(ECS::MeshComponent* comp){};
 
             virtual void pushVertexUniform(const void* data, size_t size, uint32_t slot) = 0;
             virtual void pushFragmentUniform(const void* data, size_t size, uint32_t slot) = 0;
@@ -43,12 +40,14 @@ namespace E64{
             virtual void setColorLoadOP(RenderLoadOP OP) {};
             virtual void setColorStoreOP(RenderStoreOP OP) {};
             virtual void setDepthLoadOP(RenderLoadOP OP) {};
+            virtual void setStencilLoadOP(RenderLoadOP OP) {};
             virtual void setDepthStoreOP(RenderStoreOP OP) {};
 
             virtual void setStencilReference(int ref) {};
 
             virtual void draw(ECS::MeshComponent* comp) {};
-            virtual void drawUI(){};
+            virtual void drawFSQuad() {};
+
             virtual void submit(){};
 
             virtual GPUBufferHandle createVertexBuffer(std::vector<Vertex> vertices){ return 0; };

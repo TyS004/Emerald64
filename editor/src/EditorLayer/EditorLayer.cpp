@@ -17,6 +17,8 @@ Editor::EditorLayer::EditorLayer(){
 
     selected = 0;
     componentAdditionSelected = false;
+    mouse_pos_uniform[0] = -1.0f;
+    mouse_pos_uniform[1] = -1.0f;
     
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -55,7 +57,7 @@ Editor::EditorLayer::EditorLayer(){
 
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     
-    font = io.Fonts->AddFontFromFileTTF("../assets/fonts/Switzer-Variable.ttf", 16.0f * retina_scale, &cfg);
+    font = io.Fonts->AddFontFromFileTTF(std::string(E64::Engine::ctx->root_dir.string() + "fonts/Switzer-Variable.ttf").c_str(), 16.0f * retina_scale, &cfg);
     io.FontGlobalScale = 1.0f / retina_scale;
 }
 
@@ -67,6 +69,9 @@ void Editor::EditorLayer::OnAttach(){
     E64::Scene* scene = Engine::ctx->active_scene.get();
     ECS::CameraData camera_comp = { camera->getProj(), camera->getView() };
     scene->setCameraData(camera_comp);
+    
+    E64::AssetManager* asset_manager = E64::Engine::ctx->asset_manager.get();
+    camera_texture = asset_manager->getTextureAsset(asset_manager->loadTextureAsset("textures/camera.png"));
 }
 
 void Editor::EditorLayer::OnUpdate(float dt){
@@ -77,27 +82,74 @@ void Editor::EditorLayer::OnUpdate(float dt){
 }
 
 void Editor::EditorLayer::OnRender(){
-    SDLRenderer* renderer = static_cast<SDLRenderer*>(E64::Engine::ctx->renderer);
-    Scene* scene = E64::Engine::ctx->active_scene.get();
-    ECS::TransformComponent* transform = ECS::ComponentManager::getComponent<ECS::TransformComponent>(selected);
+    E64::Scene* scene = E64::Engine::ctx->active_scene.get();
+    E64::AssetManager* asset_manager = E64::Engine::ctx->asset_manager.get();
 
+    SDLRenderer* renderer = static_cast<SDLRenderer*>(E64::Engine::ctx->renderer);
     renderer->setColorLoadOP(E64::RenderLoadOP::LOAD);
     renderer->setDepthLoadOP(E64::RenderLoadOP::LOAD);
+    renderer->setStencilLoadOP(E64::RenderLoadOP::LOAD);
+
     renderer->beginRenderPass(RenderTarget::TEXTURE);
+    for (ECS::Entity e : scene->getEntites()) 
+    {
+        if (ECS::ComponentManager::hasComponent<ECS::CameraComponent>(e) &&
+            ECS::ComponentManager::hasComponent<ECS::TransformComponent>(e)) 
+        {
+            ECS::TransformComponent* transform = ECS::ComponentManager::getComponent<ECS::TransformComponent>(e);
+            ECS::TransformComponent* camera_transform = camera->getTransform();
 
-    glm::mat4 model = glm::translate(glm::mat4(1.0f), transform->position)
-                * glm::eulerAngleXYZ(transform->euler.x, transform->euler.y, transform->euler.z)
-                * glm::scale(glm::mat4(1.0f), transform->scale * 1.15f);
-    glm::mat4 view = scene->getCameraData().view;
-    glm::mat4 proj = scene->getCameraData().proj;
+            glm::mat4 billboardRotation = glm::inverse(glm::mat4(glm::mat3(scene->getCameraData().view)));
 
-    renderer->pushVertexUniform(&model, sizeof(glm::mat4), 0);
-    renderer->pushVertexUniform(&view, sizeof(glm::mat4), 1);
-    renderer->pushVertexUniform(&proj, sizeof(glm::mat4), 2);
-    
-    renderer->bindPipeline();
-    renderer->draw(ECS::ComponentManager::getComponent<ECS::MeshComponent>(selected));
+            glm::mat4 model = 
+                  glm::translate(glm::mat4(1.0f), transform->position)
+                * billboardRotation
+                * glm::scale(glm::mat4(1.0f), transform->scale);
+            glm::mat4 view = scene->getCameraData().view;
+            glm::mat4 proj = scene->getCameraData().proj;
 
+            renderer->bindPipeline(BASE);
+            renderer->pushVertexUniform(&model, sizeof(glm::mat4), 0);
+            renderer->pushVertexUniform(&view,  sizeof(glm::mat4), 1);
+            renderer->pushVertexUniform(&proj,  sizeof(glm::mat4), 2);
+
+            renderer->drawTexture(camera_texture);
+        }
+    }
+
+    if (ECS::ComponentManager::hasComponent<ECS::TransformComponent>(selected) && 
+        ECS::ComponentManager::hasComponent<ECS::MeshComponent>(selected)) 
+    {
+        Scene* scene = E64::Engine::ctx->active_scene.get();
+        ECS::TransformComponent* transform = ECS::ComponentManager::getComponent<ECS::TransformComponent>(selected);
+        ECS::MeshComponent* mesh_comp = ECS::ComponentManager::getComponent<ECS::MeshComponent>(selected);
+
+        glm::mat4 model = glm::translate(glm::mat4(1.0f), transform->position)
+            * glm::eulerAngleXYZ(transform->euler.x, transform->euler.y, transform->euler.z)
+            * glm::scale(glm::mat4(1.0f), transform->scale);
+        glm::mat4 view = scene->getCameraData().view;
+        glm::mat4 proj = scene->getCameraData().proj;
+
+        renderer->pushVertexUniform(&model, sizeof(glm::mat4), 0);
+        renderer->pushVertexUniform(&view,  sizeof(glm::mat4), 1);
+        renderer->pushVertexUniform(&proj,  sizeof(glm::mat4), 2);
+
+        renderer->bindPipeline(STENCIL_WRITE);
+        renderer->setStencilReference(1);
+
+        renderer->draw(mesh_comp);
+
+        model = glm::translate(glm::mat4(1.0f), transform->position)
+            * glm::eulerAngleXYZ(transform->euler.x, transform->euler.y, transform->euler.z)
+            * glm::scale(glm::mat4(1.0f), transform->scale * 1.05f);
+        renderer->pushVertexUniform(&model, sizeof(glm::mat4), 0);
+
+        renderer->bindPipeline(STENCIL_OUTLINE);
+        renderer->setStencilReference(1);
+        renderer->pushFragmentUniform(mouse_pos_uniform, sizeof(float) * 2, 0);
+
+        renderer->draw(mesh_comp);
+    }
     renderer->endRenderPass();
 }
 
@@ -118,9 +170,10 @@ void Editor::EditorLayer::OnImGuiRender(){
     ImGui::Render();
 
     SDLRenderer* renderer = static_cast<SDLRenderer*>(E64::Engine::ctx->renderer);
+
     ImGui_ImplSDLGPU3_PrepareDrawData(ImGui::GetDrawData(), renderer->getCommandBuffer());
     renderer->beginRenderPass(SWAPCHAIN);
-    renderer->drawUI();
+    ImGui_ImplSDLGPU3_RenderDrawData(ImGui::GetDrawData(), renderer->getCommandBuffer(), renderer->getRenderPass());
     renderer->endRenderPass();
 }
 
@@ -159,11 +212,11 @@ void Editor::EditorLayer::buildMainMenuBar(){
         {
             if(ImGui::MenuItem("Save Scene", "(CTRL + S)")){
                 E64::SceneSerializer serializer;
-                serializer.serialize("../assets/scenes/scene.json");
+                serializer.serialize(E64::Engine::ctx->root_dir.string() + "scenes/scene.json");
             }
             if(ImGui::MenuItem("Load Scene")){
                 E64::SceneSerializer serializer;
-                E64::Scene* scene = serializer.deserialize("../assets/scenes/scene.json");
+                E64::Scene* scene = serializer.deserialize(E64::Engine::ctx->root_dir.string() + "scenes/scene.json");
                 E64::Engine::ctx->active_scene = std::make_unique<E64::Scene>(std::move(*scene));
             }
             ImGui::EndMenu();
@@ -214,12 +267,13 @@ void Editor::EditorLayer::buildViewport(){
     ImGui::Image((ImTextureID)renderer->getSceneTexture(), ImGui::GetContentRegionAvail());
     if(input->debug_mode) buildDebug(viewport_tl);
 
+    ImVec2 viewport_mouse_pos = { ImGui::GetMousePos().x - ImGui::GetWindowPos().x, ImGui::GetMousePos().y - ImGui::GetWindowPos().y };
+    viewport_mouse_pos.x = viewport_mouse_pos.x / avail.x;
+    viewport_mouse_pos.y = viewport_mouse_pos.y / avail.y;
     if(ImGui::IsItemClicked()){
-        ImVec2 mouse_pos = {ImGui::GetMousePos().x - ImGui::GetWindowPos().x, ImGui::GetMousePos().y - ImGui::GetWindowPos().y};
-        mouse_pos.x = mouse_pos.x / avail.x;
-        mouse_pos.y = mouse_pos.y / avail.y;
-        E64::Log::info(std::to_string(mouse_pos.x) + ", " + std::to_string(mouse_pos.y));
-        drawSelectedEntityOutline(mouse_pos);
+        mouse_pos_uniform[0] = viewport_mouse_pos.x;
+        mouse_pos_uniform[1] = viewport_mouse_pos.y;
+        E64::Log::info(std::to_string(viewport_mouse_pos.x) + ", " + std::to_string(viewport_mouse_pos.y));
     }
 
     ImGui::End();
@@ -239,6 +293,8 @@ void Editor::EditorLayer::buildDebug(ImVec2 viewport_tl){
 
 void Editor::EditorLayer::buildSceneSelector(){
     ImGuiWindowFlags window_flags = ImGuiWindowFlags_None;
+    std::vector<ECS::Entity> entites = E64::Engine::ctx->active_scene->getEntites();
+
     if(sdl_window->isMouseLock()){
         window_flags |= ImGuiWindowFlags_NoMove;
     }
@@ -246,6 +302,17 @@ void Editor::EditorLayer::buildSceneSelector(){
     ImGui::Begin("Scene");
     for(ECS::Entity e : E64::Engine::ctx->active_scene->getEntites()){
         ImGui::PushID(e);   
+
+        if (std::find(entites.begin(), entites.end(), selected) == entites.end()) {
+            for (int i = selected; i < E64::Engine::ctx->active_scene->getEntites().size(); ++i) {
+                if (std::find(entites.begin(), entites.end(), i) != entites.end()) {
+                    selected = i;
+                    input->selected_entity = selected;
+                    break;
+                }
+            }
+        }
+
         bool is_selected = (selected == e);
         if(ImGui::Selectable(std::string("Entity: " + std::to_string(e)).c_str(), &is_selected)){
             selected = e;
@@ -273,6 +340,7 @@ void Editor::EditorLayer::buildInspector(){
     if(ECS::ComponentManager::hasComponent<ECS::MeshComponent>(selected))       buildMeshHeader();
     if(ECS::ComponentManager::hasComponent<ECS::CameraComponent>(selected))     buildCameraHeader();
     if(ECS::ComponentManager::hasComponent<ECS::PointLightComponent>(selected)) buildPointLightHeader();
+    if(ECS::ComponentManager::hasComponent<ECS::RigidbodyComponent>(selected))  buildRigidbodyHeader();
 
     std::vector<std::string> comp_names {};
     for(auto& [name, fns] : ECS::ComponentRegistryBase::handlers){
@@ -281,7 +349,7 @@ void Editor::EditorLayer::buildInspector(){
 
     static int selected_idx = 0;
     std::string selected_comp_name;
-    if (ImGui::BeginCombo("My Dropdown", comp_names[selected_idx].c_str())) 
+    if (ImGui::BeginCombo("Components", comp_names[selected_idx].c_str())) 
     {
         for (int n = 0; n < comp_names.size(); n++) 
         {
@@ -313,6 +381,9 @@ void Editor::EditorLayer::buildInspector(){
         else if(comp_names[selected_idx] == "PointLight"){
             ECS::ComponentManager::addComponent<ECS::PointLightComponent>(selected);
         }
+        else if (comp_names[selected_idx] == "Rigidbody") {
+            ECS::ComponentManager::addComponent<ECS::RigidbodyComponent>(selected);
+        }
     }
 
     ImGui::End();
@@ -324,7 +395,7 @@ void Editor::EditorLayer::buildTransformHeader(){
         ECS::TransformComponent* transform = ECS::ComponentManager::getComponent<ECS::TransformComponent>(selected);
         ImGui::DragFloat3("Position", &transform->position.x, 0.05f);
         ImGui::DragFloat3("Rotation", &transform->euler.x, 0.01f);
-        ImGui::DragFloat3("Scale", &transform->scale.x, 0.05f);
+        ImGui::DragFloat3("Scale", &transform->scale.x, 0.05f, 0.0f, INT_MAX);
 
         ImGui::PushID(0);
         if(ImGui::Button("-", {ImGui::GetContentRegionAvail().x - 100, 30.0f}))
@@ -374,6 +445,15 @@ void Editor::EditorLayer::buildCameraHeader(){
         ImGui::Text("Aspect Ratio: %f", camera->aspect_ratio);
         ImGui::Text("Near Plane: %f", camera->near_plane);
         ImGui::Text("Far Plane: %f", camera->far_plane);
+
+        ImGui::Checkbox("Active Camera", &camera->active_camera);
+    }
+}
+
+void Editor::EditorLayer::buildRigidbodyHeader() {
+    ImGui::SetNextItemOpen(true, ImGuiCond_Once);
+    if (ImGui::CollapsingHeader("Rigidbody")) {
+        
     }
 }
 
@@ -391,7 +471,7 @@ void Editor::EditorLayer::buildPointLightHeader(){
 }
 
 void Editor::EditorLayer::buildFileManager(){
-    ImGui::Begin("Files");
+    ImGui::Begin("AssetManager");
 
     int i = 0;
     for(auto& [path, handle] : E64::Engine::ctx->asset_manager->getHandleRepository()){
@@ -407,12 +487,4 @@ void Editor::EditorLayer::buildFileManager(){
     }
 
     ImGui::End();
-}
-
-void Editor::EditorLayer::drawSelectedEntityOutline(ImVec2 mouse_pos){
-    SDLRenderer* renderer = static_cast<SDLRenderer*>(E64::Engine::ctx->renderer);
-    float* mouse_pos_uniform;
-    mouse_pos_uniform[0] = mouse_pos.x;
-    mouse_pos_uniform[1] = mouse_pos.y;
-    renderer->pushFragmentUniform(mouse_pos_uniform, sizeof(float) * 2, 2);
 }

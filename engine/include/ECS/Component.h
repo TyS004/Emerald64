@@ -15,6 +15,8 @@ using json = nlohmann::json;
 
 namespace E64{
     namespace ECS{
+        using ComponentMask = uint32_t;
+
         struct TransformComponent{
             glm::vec3 position =  {0, 0, 0};
             glm::vec3 euler    =  {0, 0, 0};
@@ -69,12 +71,19 @@ namespace E64{
             float near_plane;
             float far_plane;
 
+            bool active_camera = false;
+
+            glm::mat4 view;
+            glm::mat4 proj;
+
             void serialize(json& j) const
             {
                 j["fov"] = fov;
                 j["aspect_ratio"] = aspect_ratio;
                 j["near_plane"] = near_plane;
                 j["far_plane"] = far_plane;
+
+                j["active_camera"] = active_camera;
             }
 
             void deserialize(const json& j)
@@ -83,6 +92,8 @@ namespace E64{
                 aspect_ratio = j["aspect_ratio"];
                 near_plane = j["near_plane"];
                 far_plane = j["far_plane"];
+
+                active_camera = j["active_camera"];
             }
         };
 
@@ -107,25 +118,31 @@ namespace E64{
             }
         };
 
-        struct PointLightUniform{
+        struct PointLightUniform {
             float position[3];
             float pad1 = 0.0f;
             float color[4];
             float intensity;
-            float pad2[3] = {0.0f, 0.0f, 0.0f};
+            float pad2[3] = { 0.0f, 0.0f, 0.0f };
+        };
+
+        struct RigidbodyComponent {
+
+            void serialize(json& j) const
+            {
+                j[""] = "";
+            }
+
+            void deserialize(const json& j)
+            {
+                
+            }
         };
 
         struct CameraData{
             glm::mat4 proj;
             glm::mat4 view;
         };
-
-        using ComponentMask = uint32_t;
-        template<typename T> struct ComponentBit;
-        template<> struct ComponentBit<TransformComponent>  { static constexpr ComponentMask mask = 1 << 0; }; // 0001
-        template<> struct ComponentBit<MeshComponent>       { static constexpr ComponentMask mask = 1 << 1; }; // 0010
-        template<> struct ComponentBit<CameraComponent>     { static constexpr ComponentMask mask = 1 << 2; }; // 0100
-        template<> struct ComponentBit<PointLightComponent> { static constexpr ComponentMask mask = 1 << 3; }; // 1000
     }
 }
 
